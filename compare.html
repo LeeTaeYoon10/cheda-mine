@@ -27,8 +27,8 @@ th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white
 </head>
 <body>
 <div id="gate">
-  <h1>체다 실시간 비교</h1><div class="sub">팀 내부용 · 비밀번호를 입력하세요</div>
-  <input id="pw" type="password" placeholder="비밀번호"><button id="go">열기</button><div class="err" id="err"></div>
+  <h1>체다 실시간 비교</h1><div class="sub">팀 내부용 · 더스크의 «주간 비교» 단추로 들어오거나 접속 키를 입력하세요</div>
+  <input id="pw" type="password" placeholder="접속 키"><button id="go">열기</button><div class="err" id="err"></div>
 </div>
 <div id="app" class="wrap">
   <h1>실시간 성과 비교</h1><div class="sub" id="info"></div>
@@ -57,7 +57,7 @@ async function dec(pw,b64){const raw=Uint8Array.from(atob(b64.trim()),c=>c.charC
 async function load(){const b=await(await fetch('data/compare.enc?_='+Date.now(),{cache:'no-store'})).text();D=await dec(PW,b);}
 function store(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
 function read(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)}catch(e){return null}}
-async function unlock(pw){try{PW=pw;await load();store('hist_pw',pw);$('gate').style.display='none';$('app').style.display='block';init();}catch(e){store('hist_pw',null);$('err').textContent='비밀번호가 다르거나 데이터를 못 읽음';}}
+async function unlock(pw){try{PW=pw;await load();store('cmp_key',pw);$('gate').style.display='none';$('app').style.display='block';init();}catch(e){if(e.name==='OperationError')store('cmp_key',null);$('err').textContent='접속 키가 다르거나 데이터를 못 읽음';}}
 function one(rec,key,mode){if(!rec)return null;
   const common=['meta','google','tiktok','gfa','kakao'];if(key.startsWith('hattke'))common.push('naversa');
   const keys=mode==='all'?['meta','google','tiktok','gfa','kakao','naversa','naverbs','coupangads']:common;
@@ -102,7 +102,10 @@ function init(){$('brand').innerHTML=BR.map(([k,n])=>`<option value="${k}">${n}<
   fillDates();['brand','gap','mode'].forEach(i=>$(i).onchange=render);$('date').onchange=()=>{followLatest=$('date').selectedIndex===0;render()};render();
   setInterval(async()=>{try{await load();fillDates();render()}catch(e){}},300000);}
 $('go').onclick=()=>unlock($('pw').value.trim());$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
-const saved=read('hist_pw');if(saved)unlock(saved);
+// 링크의 #k=키 로 들어오면 바로 열고 주소창에서는 지움(# 뒤는 서버로 전송되지 않음)
+const hk=new URLSearchParams(location.hash.slice(1)).get('k');if(hk)history.replaceState(null,'',location.pathname+location.search);
+const saved=hk||read('cmp_key');if(saved)unlock(saved);
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#k='))location.reload()});
 </script>
 </body>
 </html>
