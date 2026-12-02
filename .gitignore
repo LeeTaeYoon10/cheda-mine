@@ -3,8 +3,10 @@
 !index.html
 !realtime.html
 !history.html
+!compare.html
 !data/
 data/*
 !data/data.enc
 !data/history.enc
+!data/compare.enc
 !.gitignore

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>체다 실시간 비교</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2f3a;--tx:#e8eaf0;--mut:#9aa1b0;--now:#4ade80;--past:#8b93a7;--up:#4ade80;--down:#f87171}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Malgun Gothic",sans-serif;font-size:14px}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}
+h1{font-size:19px;margin:4px 0}.sub{color:var(--mut);font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+select,input,button{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+button{cursor:pointer}button.on{border-color:var(--now);color:var(--now)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card .k{color:var(--mut);font-size:12px}.card .v{font-size:22px;font-weight:700;margin-top:4px}.card .p{font-size:12px;color:var(--mut);margin-top:2px}
+.up{color:var(--up)}.down{color:var(--down)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+.chart{position:relative;height:340px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:640px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500;font-size:12px}
+#gate{max-width:320px;margin:18vh auto;padding:16px;text-align:center}#gate input,#gate button{width:100%;margin-top:8px}#app{display:none}.err{color:var(--down);margin-top:8px}
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>체다 실시간 비교</h1><div class="sub">팀 내부용 · 비밀번호를 입력하세요</div>
+  <input id="pw" type="password" placeholder="비밀번호"><button id="go">열기</button><div class="err" id="err"></div>
+</div>
+<div id="app" class="wrap">
+  <h1>실시간 성과 비교</h1><div class="sub" id="info"></div>
+  <div class="row">
+    <select id="brand"></select>
+    <select id="date"></select>
+    <select id="gap"><option value="7" selected>일주일 전과 비교</option><option value="1">어제와 비교</option><option value="14">2주 전과 비교</option></select>
+    <select id="mode"><option value="common" selected>같은 매체끼리만</option><option value="all">수집한 전체 매체</option></select>
+  </div>
+  <div class="cards" id="cards"></div>
+  <div class="row" id="tabs"></div>
+  <div class="box"><div class="chart"><canvas id="c"></canvas></div></div>
+  <div class="box scroll"><table id="t"></table></div>
+  <div class="sub" style="margin-top:10px">값은 우리 수집 원액(부가세 포함 · 환불 전)이며 그 시각까지의 누적. «같은 매체끼리만»은 광고비 = 메타·구글·틱톡·GFA·카카오(해트케는 네이버SA 포함), 매출 = 자사몰·쿠팡·스마트스토어 — 최근에 새로 넣은 SA·BS·쿠팡광고·올리브영 때문에 생기는 착시를 막음. 더스크 화면의 실매출·ROAS와는 기준이 다름. 5분마다 자동 새로고침. ROAS 그래프는 광고비가 적어 값이 튀는 0~2시를 뺌(표에는 표시).</div>
+</div>
+<script>
+const BR=[['graniesalad','그래니살라'],['basetune','베이스튠'],['hattke_all','해트케 전체'],['hattke','해트케 압력이불'],['hattke_ac','해트케 아크넨'],['hattke_wp','해트케 휘핑'],['hattke_gr','해트케 구르미'],['hattke_st','해트케 스트라이프'],['salagris','샐러그리스']];
+const PARTS=['hattke','hattke_ac','hattke_gr','hattke_wp','hattke_st'];
+const MET=[['ad','광고비'],['sales','매출'],['roas','ROAS'],['ord','주문']];
+const $=id=>document.getElementById(id), W=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
+let D={},PW='',metric='sales',chart=null,followLatest=true;
+async function dec(pw,b64){const raw=Uint8Array.from(atob(b64.trim()),c=>c.charCodeAt(0));
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:raw.slice(0,16),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(16,28)},key,raw.slice(28))));}
+async function load(){const b=await(await fetch('data/compare.enc?_='+Date.now(),{cache:'no-store'})).text();D=await dec(PW,b);}
+function store(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}
+function read(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)}catch(e){return null}}
+async function unlock(pw){try{PW=pw;await load();store('hist_pw',pw);$('gate').style.display='none';$('app').style.display='block';init();}catch(e){store('hist_pw',null);$('err').textContent='비밀번호가 다르거나 데이터를 못 읽음';}}
+function one(rec,key,mode){if(!rec)return null;
+  const common=['meta','google','tiktok','gfa','kakao'];if(key.startsWith('hattke'))common.push('naversa');
+  const keys=mode==='all'?['meta','google','tiktok','gfa','kakao','naversa','naverbs','coupangads']:common;
+  const ad=keys.reduce((s,k)=>s+(rec[k]||0),0);const sales=(rec.cafe||0)+(rec.cp||0)+(rec.ss||0)+(mode==='all'?(rec.oy||0):0);
+  return {ad,sales,ord:rec.ord||0,err:rec.err||0};}
+let HP=PARTS;   // 해트케 전체 합산에 쓰는 상품: 비교하는 두 날짜 모두에 기록이 있는 상품만(최근 추가된 휘핑·스트라이프 때문에 부풀지 않게)
+const has=(d,k)=>Object.values(D[d]||{}).some(s=>s&&s[k]);
+function point(date,h,brand,mode){const slot=(D[date]||{})[h];if(!slot)return null;
+  let v;if(brand==='hattke_all'){const xs=HP.map(k=>one(slot[k],k,mode)).filter(Boolean);if(!slot.hattke)return null;
+    v=xs.reduce((a,x)=>({ad:a.ad+x.ad,sales:a.sales+x.sales,ord:a.ord+x.ord,err:a.err||x.err}),{ad:0,sales:0,ord:0,err:0});}
+  else v=one(slot[brand],brand,mode);
+  if(v)v.roas=v.ad?v.sales/v.ad*100:null;return v;}
+function shift(d,n){const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()-n);return t.toISOString().slice(0,10);}
+function md(d){const w='일월화수목금토'[new Date(d+'T00:00:00Z').getUTCDay()];return d.slice(5).replace('-','/')+'('+w+')';}
+function diff(a,b,isPct){if(a==null||b==null)return['-',''];if(isPct){const d=a-b;return[(d>=0?'+':'')+Math.round(d)+'%p',d>=0?'up':'down'];}
+  if(!b)return['-',''];const d=(a-b)/b*100;return[(d>=0?'+':'')+Math.round(d)+'%',d>=0?'up':'down'];}
+function render(){const brand=$('brand').value,date=$('date').value,gap=+$('gap').value,mode=$('mode').value,past=shift(date,gap);
+  store('cmp_brand',brand);
+  HP=PARTS.filter(k=>has(date,k)&&has(past,k));
+  const dropped=PARTS.filter(k=>has(date,k)&&!has(past,k)).map(k=>(BR.find(x=>x[0]===k)||[k,k])[1].replace('해트케 ',''));
+  const hours=[...Array(24).keys()].filter(h=>point(date,h,brand,mode)||point(past,h,brand,mode));
+  const A=hours.map(h=>point(date,h,brand,mode)),B=hours.map(h=>point(past,h,brand,mode));
+  let li=-1;A.forEach((v,i)=>{if(v)li=i});
+  const a=li>=0?A[li]:null,b=li>=0?B[li]:null,h=li>=0?hours[li]:null;
+  $('info').textContent=li<0?'해당 날짜 데이터 없음':`${md(date)} ${h}시 수집분 vs ${md(past)} 같은 시각`+(b?'':' · 비교 날짜의 같은 시각 데이터 없음')+(a&&a.err?' · 이 시각 일부 수집 오류 있음':'')+(brand==='hattke_all'&&dropped.length?` · 비교일에 기록이 없는 ${dropped.join('·')}은 양쪽 합계에서 제외`:'');
+  const pend=((D[past]||{})[23]||(D[past]||{})[22])?point(past,(D[past]||{})[23]?23:22,brand,mode):null;
+  $('cards').innerHTML=MET.map(([k,n])=>{const x=a?a[k]:null,y=b?b[k]:null,[t,c]=diff(x,y,k==='roas'),u=k==='roas'?'%':'';
+    return `<div class="card"><div class="k">${n} (${h==null?'-':h+'시까지'})</div><div class="v">${W(x)}${x==null?'':u} <span class="${c}" style="font-size:14px">${t}</span></div><div class="p">${md(past)} 같은 시각 ${W(y)}${y==null?'':u}${pend?` · 그날 최종 ${W(pend[k])}${u}`:''}</div></div>`}).join('');
+  $('tabs').innerHTML=MET.map(([k,n])=>`<button data-m="${k}" class="${k===metric?'on':''}">${n}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(x=>x.onclick=()=>{metric=x.dataset.m;render()});
+  const ds=[{label:md(date),data:A.map((v,i)=>v&&!(metric==='roas'&&hours[i]<8)?v[metric]:null),borderColor:'#4ade80',backgroundColor:'#4ade80',borderWidth:3,pointRadius:3,spanGaps:true,tension:.25},
+            {label:md(past),data:B.map((v,i)=>v&&!(metric==='roas'&&hours[i]<8)?v[metric]:null),borderColor:'#8b93a7',backgroundColor:'#8b93a7',borderWidth:2,borderDash:[6,4],pointRadius:2,spanGaps:true,tension:.25}];
+  if(window.Chart){if(chart)chart.destroy();chart=new Chart($('c'),{type:'line',data:{labels:hours.map(h=>h+'시'),datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{labels:{color:'#e8eaf0'}},tooltip:{callbacks:{label:c=>c.dataset.label+' '+W(c.parsed.y)+(metric==='roas'?'%':'')}}},
+    scales:{x:{ticks:{color:'#9aa1b0'},grid:{color:'#2a2f3a'}},y:{beginAtZero:true,ticks:{color:'#9aa1b0',callback:v=>metric==='ad'||metric==='sales'?(v/10000).toLocaleString('ko-KR')+'만':v.toLocaleString('ko-KR')},grid:{color:'#2a2f3a'}}}}});}
+  const u=metric==='roas'?'%':'';const nm=MET.find(m=>m[0]===metric)[1];let pa=null,pb=null;
+  $('t').innerHTML=`<tr><th>시각</th><th>${md(date)} 누적 ${nm}</th><th>${md(past)} 누적</th><th>차이</th>${metric==='roas'?'':'<th>이번 시간 증가</th><th>비교일 증가</th>'}</tr>`+hours.map((h,i)=>{const x=A[i]?A[i][metric]:null,y=B[i]?B[i][metric]:null,[t,c]=diff(x,y,metric==='roas');
+    const ix=x==null?null:x-(pa??0),iy=y==null?null:y-(pb??0);if(x!=null)pa=x;if(y!=null)pb=y;
+    return `<tr><td>${h}시</td><td>${W(x)}${x==null?'':u}</td><td>${W(y)}${y==null?'':u}</td><td class="${c}">${t}</td>${metric==='roas'?'':`<td>${W(ix)}</td><td>${W(iy)}</td>`}</tr>`}).join('');}
+function fillDates(){const cur=$('date').value,ds=Object.keys(D).sort().reverse();$('date').innerHTML=ds.map(d=>`<option value="${d}">${md(d)}</option>`).join('');$('date').value=(!followLatest&&ds.includes(cur))?cur:ds[0];}
+function init(){$('brand').innerHTML=BR.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');const q=new URLSearchParams(location.search).get('brand')||read('cmp_brand');if(q&&BR.some(x=>x[0]===q))$('brand').value=q;
+  fillDates();['brand','gap','mode'].forEach(i=>$(i).onchange=render);$('date').onchange=()=>{followLatest=$('date').selectedIndex===0;render()};render();
+  setInterval(async()=>{try{await load();fillDates();render()}catch(e){}},300000);}
+$('go').onclick=()=>unlock($('pw').value.trim());$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+const saved=read('hist_pw');if(saved)unlock(saved);
+</script>
+</body>
+</html>
