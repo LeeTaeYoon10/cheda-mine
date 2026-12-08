@@ -45,8 +45,8 @@ th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white
   <div class="sub" style="margin-top:10px">값은 우리 수집 원액(부가세 포함 · 환불 전)이며 그 시각까지의 누적. «같은 매체끼리만»은 광고비 = 메타·구글·틱톡·GFA·카카오(해트케는 네이버SA 포함), 매출 = 자사몰·쿠팡·스마트스토어 — 최근에 새로 넣은 SA·BS·쿠팡광고·올리브영 때문에 생기는 착시를 막음. 더스크 화면의 실매출·ROAS와는 기준이 다름. 5분마다 자동 새로고침. ROAS 그래프는 광고비가 적어 값이 튀는 0~2시를 뺌(표에는 표시).</div>
 </div>
 <script>
-const BR=[['graniesalad','그래니살라'],['basetune','베이스튠'],['hattke_all','해트케 전체'],['hattke','해트케 압력이불'],['hattke_ac','해트케 아크넨'],['hattke_wp','해트케 휘핑'],['hattke_gr','해트케 구르미'],['hattke_st','해트케 스트라이프'],['salagris','샐러그리스']];
-const PARTS=['hattke','hattke_ac','hattke_gr','hattke_wp','hattke_st'];
+const BR=[['graniesalad','그래니살라'],['basetune','베이스튠'],['hattke_all','해트케 전체'],['hattke','해트케 압력이불'],['hattke_ac','해트케 아크넨'],['hattke_wp','해트케 휘핑'],['hattke_gr','해트케 구르미'],['salagris','샐러그리스']];
+const PARTS=['hattke','hattke_ac','hattke_gr','hattke_wp'];
 const MET=[['ad','광고비'],['sales','매출'],['roas','ROAS'],['ord','주문']];
 const $=id=>document.getElementById(id), W=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
 let D={},PW='',metric='sales',chart=null,followLatest=true;
